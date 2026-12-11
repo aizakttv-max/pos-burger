@@ -45,12 +45,19 @@ jobs:
       - run: flutter create --platforms=windows,android .
       - run: sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
-      - name: Parchear repositorios en flutter_libserialport para Gradle moderno
+      - name: Parchear flutter_libserialport para Gradle y AGP modernos
         run: |
-          BUILD_GRADLE="/home/runner/.pub-cache/hosted/pub.dev/flutter_libserialport-0.4.0/android/build.gradle"
+          PLUGIN_DIR="/home/runner/.pub-cache/hosted/pub.dev/flutter_libserialport-0.4.0/android"
+          BUILD_GRADLE="$PLUGIN_DIR/build.gradle"
+          MANIFEST="$PLUGIN_DIR/src/main/AndroidManifest.xml"
           if [ -f "$BUILD_GRADLE" ]; then
             sed -i '/jcenter()/d' "$BUILD_GRADLE"
             sed -i 's/google()/google(); mavenCentral()/g' "$BUILD_GRADLE"
+            if ! grep -q "namespace" "$BUILD_GRADLE"; then
+              PKG=$(sed -n 's/.*package="\([^"]*\)".*/\1/p' "$MANIFEST" | head -n 1)
+              [ -z "$PKG" ] && PKG="com.flutter_libserialport"
+              sed -i "s/android[[:space:]]*{/android {\n    namespace \"$PKG\"/" "$BUILD_GRADLE"
+            fi
           fi
       - run: flutter build apk --release -t lib/main_admin.dart
       - run: cp build/app/outputs/flutter-apk/app-release.apk pos-admin.apk
