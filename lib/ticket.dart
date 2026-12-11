@@ -37,7 +37,7 @@ class PrinterConfig {
 
 List<String> availablePorts() => SerialPort.availablePorts;
 
-Future<List<int>> buildEscPos(Row sale, List<Row> lines, {required bool mm58}) async {
+Future<List<int>> buildEscPos(DataRowMap sale, List<DataRowMap> lines, {required bool mm58}) async {
   final g = Generator(mm58 ? PaperSize.mm58 : PaperSize.mm80, await CapabilityProfile.load());
   final maxName = mm58 ? 20 : 34;
   var b = <int>[];
@@ -100,7 +100,7 @@ Future<String?> sendToPrinter(List<int> bytes, PrinterConfig cfg) async {
   }
 }
 
-Future<String?> printTicket(Row sale, List<Row> lines) async {
+Future<String?> printTicket(DataRowMap sale, List<DataRowMap> lines) async {
   final cfg = await PrinterConfig.load();
   return sendToPrinter(await buildEscPos(sale, lines, mm58: cfg.mm58), cfg);
 }
