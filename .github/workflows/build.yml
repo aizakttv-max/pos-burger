@@ -1,45 +1,61 @@
 name: Compilar apps
+
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with: { channel: stable }
+      - uses: flutter-actions/flutter-action@v1
+        with:
+          channel: 'stable'
       - run: flutter create --platforms=windows,android .
       - run: flutter pub get
       - run: flutter build windows --release -t lib/main_caja.dart
       - shell: pwsh
         run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath pos-caja-windows.zip
       - uses: actions/upload-artifact@v4
-        with: { name: pos-caja-windows, path: pos-caja-windows.zip }
+        with:
+          name: pos-caja-windows
+          path: pos-caja-windows.zip
+
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: subosito/flutter-action@v2
-        with: { channel: stable }
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: flutter-actions/flutter-action@v1
+        with:
+          channel: 'stable'
       - run: flutter create --platforms=windows,android .
       - run: sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
       - run: flutter build apk --release -t lib/main_admin.dart
       - run: cp build/app/outputs/flutter-apk/app-release.apk pos-admin.apk
       - uses: actions/upload-artifact@v4
-        with: { name: pos-admin, path: pos-admin.apk }
+        with:
+          name: pos-admin
+          path: pos-admin.apk
+
   release:
     needs: [windows, android]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
-        with: { path: out, merge-multiple: true }
+        with:
+          path: out
+          merge-multiple: true
       - uses: softprops/action-gh-release@v2
-        with: { files: 'out/*' }
+        with:
+          files: 'out/*'
