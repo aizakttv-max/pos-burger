@@ -47,18 +47,40 @@ jobs:
       - run: flutter pub get
       - name: Parchear flutter_libserialport para Gradle y AGP modernos
         run: |
-          PLUGIN_DIR="/home/runner/.pub-cache/hosted/pub.dev/flutter_libserialport-0.4.0/android"
-          BUILD_GRADLE="$PLUGIN_DIR/build.gradle"
-          MANIFEST="$PLUGIN_DIR/src/main/AndroidManifest.xml"
-          if [ -f "$BUILD_GRADLE" ]; then
-            sed -i '/jcenter()/d' "$BUILD_GRADLE"
-            sed -i 's/google()/google(); mavenCentral()/g' "$BUILD_GRADLE"
-            if ! grep -q "namespace" "$BUILD_GRADLE"; then
-              PKG=$(sed -n 's/.*package="\([^"]*\)".*/\1/p' "$MANIFEST" | head -n 1)
-              [ -z "$PKG" ] && PKG="com.flutter_libserialport"
-              sed -i "s/android[[:space:]]*{/android {\n    namespace \"$PKG\"/" "$BUILD_GRADLE"
-            fi
-          fi
+          python3 - <<'EOF'
+          import os, re, glob
+
+          paths = glob.glob("/home/runner/.pub-cache/hosted/pub.dev/flutter_libserialport-*/android/build.gradle")
+          for build_gradle in paths:
+              plugin_dir = os.path.dirname(build_gradle)
+              manifest_path = os.path.join(plugin_dir, "src/main/AndroidManifest.xml")
+              pkg = "com.flutter_libserialport"
+              if os.path.exists(manifest_path):
+                  with open(manifest_path, "r", encoding="utf-8") as f:
+                      m = re.search(r'package="([^"]+)"', f.read())
+                      if m:
+                          pkg = m.group(1)
+
+              with open(build_gradle, "r", encoding="utf-8") as f:
+                  content = f.read()
+
+              content = re.sub(r'^\s*jcenter\(\)\s*\r?\n', '', content, flags=re.MULTILINE)
+              content = re.sub(r'google\(\)', 'google(); mavenCentral()', content)
+
+              if "namespace" not in content:
+                  if re.search(r'\bandroid\s*\{', content):
+                      content = re.sub(
+                          r'(\bandroid\s*\{)',
+                          rf'\1\n    namespace "{pkg}"',
+                          content,
+                          count=1,
+                      )
+                  else:
+                      content += f'\nandroid {{\n    namespace "{pkg}"\n}}\n'
+
+              with open(build_gradle, "w", encoding="utf-8") as f:
+                  f.write(content)
+          EOF
       - run: flutter build apk --release -t lib/main_admin.dart
       - run: cp build/app/outputs/flutter-apk/app-release.apk pos-admin.apk
       - uses: actions/upload-artifact@v4
