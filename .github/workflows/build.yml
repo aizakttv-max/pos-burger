@@ -50,14 +50,27 @@ jobs:
           python3 - <<'EOF'
           import os, re, glob
 
-          paths = glob.glob("/home/runner/.pub-cache/hosted/pub.dev/flutter_libserialport-*/android/build.gradle")
+          search_roots = [
+              os.environ.get("PUB_CACHE", ""),
+              os.path.expanduser("~/.pub-cache"),
+              "/home/runner/.pub-cache",
+              "/root/.pub-cache",
+          ]
+          paths = []
+          for root in search_roots:
+              if root and os.path.isdir(root):
+                  paths.extend(glob.glob(os.path.join(root, "hosted/**/flutter_libserialport-*/android/build.gradle"), recursive=True))
+
+          paths = sorted(set(paths))
+          print("Archivos build.gradle encontrados:", paths)
+
           for build_gradle in paths:
               plugin_dir = os.path.dirname(build_gradle)
               manifest_path = os.path.join(plugin_dir, "src/main/AndroidManifest.xml")
               pkg = "com.flutter_libserialport"
               if os.path.exists(manifest_path):
                   with open(manifest_path, "r", encoding="utf-8") as f:
-                      m = re.search(r'package="([^"]+)"', f.read())
+                      m = re.search(r'package=["\']([^"\']+)["\']', f.read())
                       if m:
                           pkg = m.group(1)
 
@@ -65,7 +78,7 @@ jobs:
                   content = f.read()
 
               content = re.sub(r'^\s*jcenter\(\)\s*\r?\n', '', content, flags=re.MULTILINE)
-              content = re.sub(r'google\(\)', 'google(); mavenCentral()', content)
+              content = re.sub(r'\bgoogle\(\)', 'google(); mavenCentral()', content)
 
               if "namespace" not in content:
                   if re.search(r'\bandroid\s*\{', content):
@@ -80,6 +93,11 @@ jobs:
 
               with open(build_gradle, "w", encoding="utf-8") as f:
                   f.write(content)
+
+              print(f"Parcheado {build_gradle} con namespace={pkg}")
+              with open(build_gradle, "r", encoding="utf-8") as f:
+                  print("--- Contenido tras parchear ---")
+                  print(f.read())
           EOF
       - run: flutter build apk --release -t lib/main_admin.dart
       - run: cp build/app/outputs/flutter-apk/app-release.apk pos-admin.apk
