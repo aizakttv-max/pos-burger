@@ -45,11 +45,12 @@ jobs:
       - run: flutter create --platforms=windows,android .
       - run: sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
-      - name: Parchear jcenter en flutter_libserialport para Gradle moderno
+      - name: Parchear repositorios en flutter_libserialport para Gradle moderno
         run: |
           BUILD_GRADLE="/home/runner/.pub-cache/hosted/pub.dev/flutter_libserialport-0.4.0/android/build.gradle"
           if [ -f "$BUILD_GRADLE" ]; then
             sed -i '/jcenter()/d' "$BUILD_GRADLE"
+            sed -i 's/google()/google(); mavenCentral()/g' "$BUILD_GRADLE"
           fi
       - run: flutter build apk --release -t lib/main_admin.dart
       - run: cp build/app/outputs/flutter-apk/app-release.apk pos-admin.apk
