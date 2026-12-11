@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vista previa POS (maqueta)</title>
+<style>
+:root{--bg:#f4f1ee;--card:#fff;--ink:#222;--mut:#777;--pri:#e64a19;--ok:#2e7d32;--bad:#c62828;--line:#e3ddd8}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1b1a;--card:#2a2726;--ink:#eee;--mut:#aaa;--line:#3c3836}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:16px}
+h1{font-size:18px;margin:0 0 4px}p.n{color:var(--mut);margin:0 0 16px;font-size:13px}
+.wrap{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.win{flex:1 1 520px;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.phone{flex:0 0 300px;background:var(--card);border:8px solid #333;border-radius:28px;overflow:hidden;min-height:560px;display:flex;flex-direction:column}
+.bar{background:var(--pri);color:#fff;padding:10px 12px;font-weight:600;font-size:14px;display:flex;justify-content:space-between}
+.cap{font-size:12px;color:var(--mut);margin:0 0 6px}
+.cols{display:grid;grid-template-columns:1fr 1fr}.cols>div+div{border-left:1px solid var(--line)}
+h3{margin:0;padding:8px 12px;font-size:14px}
+.it{padding:8px 12px;border-top:1px solid var(--line);cursor:pointer;display:flex;justify-content:space-between;font-size:14px}
+.it small{display:block;color:var(--mut)}.it.out{opacity:.45;cursor:not-allowed}
+.b{background:var(--pri);color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-size:12px;align-self:center}
+.cart{border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13px}
+button{background:var(--pri);color:#fff;border:0;border-radius:18px;padding:8px 14px;font-size:13px;cursor:pointer}
+.msg{color:var(--bad);font-size:12px;padding:0 12px 8px;min-height:18px}
+.sum{padding:10px 12px;border-top:1px solid var(--line);display:flex;justify-content:space-between;font-size:13px}
+.sum b.p{color:var(--ok)}.sum b.m{color:var(--bad)}
+.nav{margin-top:auto;display:flex;justify-content:space-around;border-top:1px solid var(--line);padding:8px 0;font-size:11px;color:var(--mut)}
+.nav .on{color:var(--pri);font-weight:700}select{font-size:13px;margin:8px 12px}
+</style></head><body>
+<h1>Vista previa (maqueta, no es la app real)</h1>
+<p class="n">Toca los productos de la caja para ver cómo se arma el pedido y cómo se bloquea lo agotado.</p>
+<div class="wrap">
+ <div class="win">
+  <div class="bar"><span>POS · maria</span><span>Sucursal Centro</span></div>
+  <div class="cols">
+   <div><h3>Comidas</h3>
+    <div class="it" data-n="Hamburguesa clásica" data-p="25" data-s="3"><span>Hamburguesa clásica<small>Bs 25.00 · quedan <i>3</i></small></span></div>
+    <div class="it" data-n="Hamburguesa doble" data-p="35" data-s="1"><span>Hamburguesa doble<small>Bs 35.00 · quedan <i>1</i></small></span></div>
+    <div class="it out"><span>Salchipapa<small>AGOTADO</small></span></div>
+   </div>
+   <div><h3>Bebidas</h3>
+    <div class="it" data-n="Coca-Cola" data-p="8" data-s="12"><span>Coca-Cola<small>Bs 8.00 · quedan <i>12</i></small></span></div>
+    <div class="it" data-n="Sprite" data-p="8" data-s="5"><span>Sprite<small>Bs 8.00 · quedan <i>5</i></small></span></div>
+    <div class="it out"><span>Fanta<small>AGOTADO</small></span></div>
+   </div>
+  </div>
+  <div class="msg" id="msg"></div>
+  <div class="cart"><span id="lines">Pedido vacío</span><button id="pay">Cobrar Bs 0.00</button></div>
+ </div>
+ <div>
+  <p class="cap">App del administrador (celular)</p>
+  <div class="phone">
+   <div class="bar"><span>Todas las sucursales ▾</span><span>⎋</span></div>
+   <select><option>Todas las sucursales</option><option>Centro</option><option>Norte</option></select>
+   <div class="sum"><span>Diciembre 2026<br><small style="color:var(--mut)">Ventas 9,840 · Gastos 6,120</small></span><b class="p">Bs 3,720</b></div>
+   <div class="sum"><span>Noviembre 2026<br><small style="color:var(--mut)">Ventas 11,200 · Gastos 7,450</small></span><b class="p">Bs 3,750</b></div>
+   <div class="cap" style="padding:10px 12px 0">Por día</div>
+   <div class="sum"><span>10/12/2026<br><small style="color:var(--mut)">Ventas 640 · Gastos 410</small></span><b class="p">Bs 230</b></div>
+   <div class="sum"><span>09/12/2026<br><small style="color:var(--mut)">Ventas 380 · Gastos 520</small></span><b class="m">Bs −140</b></div>
+   <div class="nav"><span class="on">📊<br>Resumen</span><span>📦<br>Inventario</span><span>🧾<br>Gastos</span><span>🏪<br>Sucursales</span></div>
+  </div>
+ </div>
+</div>
+<script>
+const cart={};const $=s=>document.querySelector(s);
+document.querySelectorAll('.it[data-n]').forEach(el=>el.onclick=()=>{
+ const n=el.dataset.n,s=+el.dataset.s,q=cart[n]?.q||0;
+ if(q>=s){$('#msg').textContent='Ya no quedan '+n+' disponibles';return}
+ $('#msg').textContent='';cart[n]={q:q+1,p:+el.dataset.p};render()});
+function render(){const k=Object.keys(cart);
+ $('#lines').textContent=k.length?k.map(n=>cart[n].q+' '+n).join(', '):'Pedido vacío';
+ $('#pay').textContent='Cobrar Bs '+k.reduce((t,n)=>t+cart[n].q*cart[n].p,0).toFixed(2)}
+$('#pay').onclick=()=>{for(const k in cart)delete cart[k];render();$('#msg').textContent=''};
+</script></body></html>
