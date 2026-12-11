@@ -69,6 +69,11 @@ jobs:
               val = int(match.group(2))
               return f"{prefix}{max(val, 21)}"
 
+          def bump_compile_sdk(match):
+              prefix = match.group(1)
+              val = int(match.group(2))
+              return f"{prefix}{max(val, 35)}"
+
           for build_gradle in paths:
               plugin_dir = os.path.dirname(build_gradle)
               manifest_path = os.path.join(plugin_dir, "src/main/AndroidManifest.xml")
@@ -98,10 +103,24 @@ jobs:
 
               content = re.sub(r'(\b(?:minSdk|minSdkVersion)\s*=?\s*)(\d+)', bump_min_sdk, content)
 
+              if re.search(r'\b(?:compileSdk|compileSdkVersion)\s*=?\s*\d+', content):
+                  content = re.sub(
+                      r'(\b(?:compileSdk|compileSdkVersion)\s*=?\s*)(\d+)',
+                      bump_compile_sdk,
+                      content,
+                  )
+              elif re.search(r'\bandroid\s*\{', content):
+                  content = re.sub(
+                      r'(\bandroid\s*\{)',
+                      r'\1\n    compileSdk 35',
+                      content,
+                      count=1,
+                  )
+
               with open(build_gradle, "w", encoding="utf-8") as f:
                   f.write(content)
 
-              print(f"Parcheado {build_gradle} con namespace={pkg} y minSdk >= 21")
+              print(f"Parcheado {build_gradle} con namespace={pkg}, minSdk >= 21 y compileSdk >= 35")
           EOF
       - run: flutter build apk --release -t lib/main_admin.dart
       - run: cp build/app/outputs/flutter-apk/app-release.apk pos-admin.apk
