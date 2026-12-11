@@ -64,6 +64,11 @@ jobs:
           paths = sorted(set(paths))
           print("Archivos build.gradle encontrados:", paths)
 
+          def bump_min_sdk(match):
+              prefix = match.group(1)
+              val = int(match.group(2))
+              return f"{prefix}{max(val, 21)}"
+
           for build_gradle in paths:
               plugin_dir = os.path.dirname(build_gradle)
               manifest_path = os.path.join(plugin_dir, "src/main/AndroidManifest.xml")
@@ -91,13 +96,12 @@ jobs:
                   else:
                       content += f'\nandroid {{\n    namespace "{pkg}"\n}}\n'
 
+              content = re.sub(r'(\b(?:minSdk|minSdkVersion)\s*=?\s*)(\d+)', bump_min_sdk, content)
+
               with open(build_gradle, "w", encoding="utf-8") as f:
                   f.write(content)
 
-              print(f"Parcheado {build_gradle} con namespace={pkg}")
-              with open(build_gradle, "r", encoding="utf-8") as f:
-                  print("--- Contenido tras parchear ---")
-                  print(f.read())
+              print(f"Parcheado {build_gradle} con namespace={pkg} y minSdk >= 21")
           EOF
       - run: flutter build apk --release -t lib/main_admin.dart
       - run: cp build/app/outputs/flutter-apk/app-release.apk pos-admin.apk
