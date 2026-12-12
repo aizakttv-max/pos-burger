@@ -19,29 +19,74 @@ Future<void> startApp(
     title: 'POS',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(colorSchemeSeed: Colors.deepOrange, useMaterial3: true),
-    home: StreamBuilder<AuthState>(
-      stream: db.auth.onAuthStateChange,
-      builder: (_, __) => db.auth.currentSession == null
-          ? const LoginScreen()
-          : FutureBuilder<DataRowMap>(
-              future: myProfile(),
-              builder: (_, s) {
-                if (s.hasError) {
-                  return Notice('No se pudo cargar tu perfil: ${s.error}');
-                }
-                if (!s.hasData) {
-                  return const Scaffold(body: Center(child: CircularProgressIndicator()));
-                }
-                final p = s.data!;
-                if (p['role'] != role) {
-                  return Notice(role == 'admin'
-                      ? 'Esta app es solo para el administrador.'
-                      : 'Esta app es solo para cajeros.');
-                }
-                return home(p);
-              }),
-    ),
+    home: _AuthGate(role: role, home: home),
   ));
+}
+
+class _AuthGate extends StatefulWidget {
+  final String role;
+  final Widget Function(DataRowMap profile) home;
+  const _AuthGate({required this.role, required this.home});
+
+  @override
+  State<_AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<_AuthGate> {
+  Future<DataRowMap>? _profileFuture;
+  String? _loadedUserId;
+
+  void _syncSession(Session? session) {
+    final uid = session?.user.id;
+    if (uid == null) {
+      _loadedUserId = null;
+      _profileFuture = null;
+    } else if (uid != _loadedUserId || _profileFuture == null) {
+      _loadedUserId = uid;
+      _profileFuture = myProfile();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncSession(db.auth.currentSession);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<AuthState>(
+      stream: db.auth.onAuthStateChange,
+      initialData: AuthState(AuthChangeEvent.initialSession, db.auth.currentSession),
+      builder: (_, snap) {
+        final session = snap.data?.session ?? db.auth.currentSession;
+        _syncSession(session);
+
+        if (session == null) {
+          return const LoginScreen();
+        }
+
+        return FutureBuilder<DataRowMap>(
+          future: _profileFuture,
+          builder: (_, s) {
+            if (s.hasError) {
+              return Notice('No se pudo cargar tu perfil: ${s.error}');
+            }
+            if (!s.hasData) {
+              return const Scaffold(body: Center(child: CircularProgressIndicator()));
+            }
+            final p = s.data!;
+            if (p['role'] != widget.role) {
+              return Notice(widget.role == 'admin'
+                  ? 'Esta app es solo para el administrador.'
+                  : 'Esta app es solo para cajeros.');
+            }
+            return widget.home(p);
+          },
+        );
+      },
+    );
+  }
 }
 
 class Notice extends StatelessWidget {
