@@ -12,7 +12,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
       - name: Instalar Flutter SDK en Windows
         shell: pwsh
         run: |
@@ -24,7 +24,7 @@ jobs:
       - run: flutter build windows --release -t lib/main_caja.dart
       - shell: pwsh
         run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath pos-caja-windows.zip
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: pos-caja-windows
           path: pos-caja-windows.zip
@@ -32,8 +32,8 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
@@ -44,12 +44,97 @@ jobs:
           $HOME/flutter/bin/flutter --version
       - run: flutter create --platforms=windows,android .
       - run: sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
-      # La app del celular no imprime ni usa pantalla completa: se quitan esos plugins solo para este APK
-      - run: flutter pub remove flutter_libserialport window_manager
       - run: flutter pub get
-      - run: flutter build apk --release -t lib/main_admin.dart
+      - name: Parchear flutter_libserialport para Gradle y AGP modernos
+        run: |
+          python3 - <<'EOF'
+          import os, re, glob
+
+          search_roots = [
+              os.environ.get("PUB_CACHE", ""),
+              os.path.expanduser("~/.pub-cache"),
+              "/home/runner/.pub-cache",
+              "/root/.pub-cache",
+          ]
+          paths = []
+          for root in search_roots:
+              if root and os.path.isdir(root):
+                  paths.extend(glob.glob(os.path.join(root, "hosted/**/flutter_libserialport-*/android/build.gradle"), recursive=True))
+
+          paths = sorted(set(paths))
+          print("Archivos build.gradle encontrados:", paths)
+
+          def bump_min_sdk(match):
+              prefix = match.group(1)
+              val = int(match.group(2))
+              return f"{prefix}{max(val, 21)}"
+
+          def bump_compile_sdk(match):
+              prefix = match.group(1)
+              val = int(match.group(2))
+              return f"{prefix}{max(val, 35)}"
+
+          for build_gradle in paths:
+              plugin_dir = os.path.dirname(build_gradle)
+              manifest_path = os.path.join(plugin_dir, "src/main/AndroidManifest.xml")
+              pkg = "com.flutter_libserialport"
+              if os.path.exists(manifest_path):
+                  with open(manifest_path, "r", encoding="utf-8") as f:
+                      m = re.search(r'package=["\']([^"\']+)["\']', f.read())
+                      if m:
+                          pkg = m.group(1)
+
+              with open(build_gradle, "r", encoding="utf-8") as f:
+                  content = f.read()
+
+              content = re.sub(r'^\s*jcenter\(\)\s*\r?\n', '', content, flags=re.MULTILINE)
+              if "mavenCentral()" not in content:
+                  content = re.sub(r'\bgoogle\(\)', 'google()\n        mavenCentral()', content)
+
+              if "namespace" not in content:
+                  if re.search(r'\bandroid\s*\{', content):
+                      content = re.sub(
+                          r'(\bandroid\s*\{)',
+                          rf'\1\n    namespace "{pkg}"',
+                          content,
+                          count=1,
+                      )
+                  else:
+                      content += f'\nandroid {{\n    namespace "{pkg}"\n}}\n'
+
+              content = re.sub(r'(\b(?:minSdk|minSdkVersion)\s*=?\s*)(\d+)', bump_min_sdk, content)
+
+              if re.search(r'\b(?:compileSdk|compileSdkVersion)\s*=?\s*\d+', content):
+                  content = re.sub(
+                      r'(\b(?:compileSdk|compileSdkVersion)\s*=?\s*)(\d+)',
+                      bump_compile_sdk,
+                      content,
+                  )
+              elif re.search(r'\bandroid\s*\{', content):
+                  content = re.sub(
+                      r'(\bandroid\s*\{)',
+                      r'\1\n    compileSdk 35',
+                      content,
+                      count=1,
+                  )
+
+              with open(build_gradle, "w", encoding="utf-8") as f:
+                  f.write(content)
+
+              print(f"Parcheado {build_gradle} con namespace={pkg}, minSdk >= 21 y compileSdk >= 35")
+          EOF
+      - name: Compilar APK de administrador con reintento ante fallos de red
+        run: |
+          for attempt in 1 2 3; do
+            echo "Intento $attempt de compilación Android..."
+            if flutter build apk --release -t lib/main_admin.dart; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
       - run: cp build/app/outputs/flutter-apk/app-release.apk pos-admin.apk
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: pos-admin
           path: pos-admin.apk
@@ -59,10 +144,10 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v4
         with:
           path: out
           merge-multiple: true
-      - uses: softprops/action-gh-release@v3
+      - uses: softprops/action-gh-release@v2
         with:
           files: 'out/*'
