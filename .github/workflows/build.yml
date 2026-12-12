@@ -44,6 +44,8 @@ jobs:
           $HOME/flutter/bin/flutter --version
       - run: flutter create --platforms=windows,android .
       - run: sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+      # La app del celular no imprime ni usa pantalla completa: se quitan esos plugins solo para este APK
+      - run: flutter pub remove flutter_libserialport window_manager
       - run: flutter pub get
       - run: flutter build apk --release -t lib/main_admin.dart
       - run: cp build/app/outputs/flutter-apk/app-release.apk pos-admin.apk
