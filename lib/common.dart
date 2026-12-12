@@ -11,7 +11,8 @@ void snack(BuildContext c, String m) =>
     ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(m)));
 
 /// role: 'cajero' (app de Windows) o 'admin' (app del celular).
-Future<void> startApp({required String role, required Widget Function(Row profile) home}) async {
+Future<void> startApp(
+    {required String role, required Widget Function(DataRowMap profile) home}) async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
   runApp(MaterialApp(
@@ -22,7 +23,7 @@ Future<void> startApp({required String role, required Widget Function(Row profil
       stream: db.auth.onAuthStateChange,
       builder: (_, __) => db.auth.currentSession == null
           ? const LoginScreen()
-          : FutureBuilder<Row>(
+          : FutureBuilder<DataRowMap>(
               future: myProfile(),
               builder: (_, s) {
                 if (s.hasError) return const Notice('No se pudo cargar tu perfil.');
