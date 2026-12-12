@@ -3,15 +3,15 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 
-const supabaseUrl = 'https://wluhuofutoeryhgzdxyv.supabase.co';
-const supabaseKey = 'sb_publishable_rDw4WEcp_DFvd4V3A0S_1g_3aUUoKY_';
+const supabaseUrl = 'https://TU-PROYECTO.supabase.co'; // <- cambiar
+const supabaseKey = 'TU-ANON-KEY'; // <- cambiar
 
 final money = NumberFormat.currency(symbol: 'Bs ', decimalDigits: 2);
 void snack(BuildContext c, String m) =>
     ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(m)));
 
 /// role: 'cajero' (app de Windows) o 'admin' (app del celular).
-Future<void> startApp({required String role, required Widget Function(DataRowMap profile) home}) async {
+Future<void> startApp({required String role, required Widget Function(Row profile) home}) async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
   runApp(MaterialApp(
@@ -22,7 +22,7 @@ Future<void> startApp({required String role, required Widget Function(DataRowMap
       stream: db.auth.onAuthStateChange,
       builder: (_, __) => db.auth.currentSession == null
           ? const LoginScreen()
-          : FutureBuilder<DataRowMap>(
+          : FutureBuilder<Row>(
               future: myProfile(),
               builder: (_, s) {
                 if (s.hasError) return const Notice('No se pudo cargar tu perfil.');

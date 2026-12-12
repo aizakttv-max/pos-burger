@@ -1,7 +1,7 @@
 // App de WINDOWS para la cajera. Compilar con: flutter build windows -t lib/main_caja.dart
 import 'dart:io';
 import 'package:flutter/widgets.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:window_manager/legacy.dart'; // API clásica, compatible con window_manager 0.7
 import 'common.dart';
 import 'sales_screen.dart';
 

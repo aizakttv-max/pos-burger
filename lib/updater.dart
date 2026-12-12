@@ -20,16 +20,13 @@ Future<void> checkForUpdate(BuildContext context, String app) async {
   try {
     final v = await latestVersion(app);
     final url = (v?['url'] as String?) ?? '';
-    final latestVer = (v?['version'] as String?) ?? '';
-    if (v == null || url.isEmpty || latestVer.isEmpty || !_isNewer(latestVer, appVersion)) {
-      return;
-    }
+    if (v == null || url.isEmpty || !_isNewer(v['version'], appVersion)) return;
     if (!context.mounted) return;
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Hay una versión nueva'),
-        content: Text('Tienes la $appVersion, ya está la $latestVer.'),
+        content: Text('Tienes la ${appVersion}, ya está la ${v['version']}.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Después')),
           FilledButton(

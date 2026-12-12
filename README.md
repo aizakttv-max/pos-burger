@@ -24,8 +24,10 @@ Cada app rechaza a quien no corresponde. La seguridad está en la base de datos,
 3. Abre el archivo `supabase/schema.sql`, copia **todo** su contenido, pégalo y pulsa **Run**.
    Debe decir "Success". (Crea las tablas, la seguridad, una sucursal llamada "Principal", las recetas
    y el control de versiones.)
-   - *Si ya habías ejecutado la versión anterior del schema:* NO uses `schema.sql`; ejecuta en su lugar
-     `supabase/update_v2.sql`.
+   - *Si te sale un error como* `type "stock" does not exist` *es porque ese proyecto ya tiene tablas de una
+     versión vieja.* Si no tienes datos reales, ejecuta primero `supabase/00_limpiar.sql` (borra todo lo del
+     POS) y luego `schema.sql` completo. Después recrea tus perfiles con las 2 líneas finales de `00_limpiar.sql`.
+   - `update_v2.sql` solo sirve si ya tienes la versión con sucursales (con tablas `branches` y `stock`).
 4. Ve a **Project Settings → API** y copia dos datos:
    - **Project URL** (algo como `https://abcd1234.supabase.co`)
    - **anon public key** (una clave larga). Esta NO es la `service_role`: nunca uses esa.
@@ -165,7 +167,7 @@ de esa ejecución, sin crear un release.)
 
 ## Si compilas en tu propia PC (opcional)
 
-Instala Flutter (docs.flutter.dev), Visual Studio 2022 con "Desktop development with C++" y Android Studio. Luego:
+Instala Flutter 3.50 o más nuevo (docs.flutter.dev), Visual Studio 2022 con "Desktop development with C++" y Android Studio. Luego:
 
     flutter create --platforms=windows,android .
     flutter pub get
@@ -181,3 +183,13 @@ Para Android agrega antes de `<application` en `android/app/src/main/AndroidMani
 - Las tildes se imprimen sin acento (muchas térmicas no las soportan).
 - Si la PC pierde internet, no se puede vender (todo se valida en la nube). Modo sin conexión: no incluido.
 - La actualización avisa y descarga, pero la instalación del Windows es manual (descomprimir).
+
+## Versiones usadas (actualizadas en diciembre 2026)
+
+Flutter 3.50 / Dart 3.14 (la compilación automática usa siempre el Flutter estable más reciente).
+Paquetes: supabase_flutter 2.18.3, intl 0.20.2, shared_preferences 2.5.5, flutter_libserialport 0.7.0,
+esc_pos_utils_plus 2.0.4, image 4.5.4, window_manager 0.7.1 (con su API clásica), url_launcher 6.3.2.
+GitHub Actions: checkout v7, upload-artifact v7, download-artifact v8, setup-java v5, action-gh-release v3.
+Los números con `^` aceptan versiones más nuevas compatibles, así que la compilación puede usar otras más recientes.
+Flutter 3.50 marca como "obsoletas" las librerías material/cupertino de siempre: solo da avisos al compilar,
+pero la app funciona.

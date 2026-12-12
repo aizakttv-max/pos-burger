@@ -32,14 +32,14 @@ class _AdminHomeState extends State<AdminHome> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: StreamBuilder<List<DataRowMap>>(
+        title: StreamBuilder<List<Row>>(
           stream: branches,
           builder: (_, s) => DropdownButton<String?>(
             value: branch,
             underline: const SizedBox(),
             items: [
               const DropdownMenuItem(value: null, child: Text('Todas las sucursales')),
-              for (final b in s.data ?? <DataRowMap>[])
+              for (final b in s.data ?? <Row>[])
                 DropdownMenuItem(value: b['id'] as String, child: Text(b['name'])),
             ],
             onChanged: (v) => setState(() => branch = v),
@@ -71,35 +71,35 @@ class SummaryScreen extends StatefulWidget {
 }
 
 class _SummaryState extends State<SummaryScreen> {
-  late Future<List<List<DataRowMap>>> data = load();
-  Future<List<List<DataRowMap>>> load() =>
+  late Future<List<List<Row>>> data = load();
+  Future<List<List<Row>>> load() =>
       Future.wait([summary('daily_summary'), summary('monthly_summary')]);
 
   /// Suma las filas por día o mes, de una sucursal o de todas.
-  List<DataRowMap> agg(List<DataRowMap> rows, String key) {
-    final m = <String, DataRowMap>{};
+  List<Row> agg(List<Row> rows, String key) {
+    final m = <String, Row>{};
     for (final r in rows.where((r) => widget.branch == null || r['branch_id'] == widget.branch)) {
       final a = m.putIfAbsent(r[key] as String,
           () => {key: r[key], 'income': 0, 'expenses': 0, 'difference': 0});
       for (final f in ['income', 'expenses', 'difference']) {
-        a[f] = (a[f] as num) + ((r[f] as num?) ?? 0);
+        a[f] = (a[f] as num) + (r[f] as num);
       }
     }
     return m.values.toList()..sort((a, b) => (b[key] as String).compareTo(a[key] as String));
   }
 
-  Widget line(String t, DataRowMap r) => ListTile(
+  Widget line(String t, Row r) => ListTile(
         title: Text(t),
         subtitle: Text('Ventas ${money.format(r['income'])} · Gastos ${money.format(r['expenses'])}'),
         trailing: Text(money.format(r['difference']),
             style: TextStyle(fontWeight: FontWeight.bold,
-                color: ((r['difference'] as num?) ?? 0) < 0 ? Colors.red : Colors.green.shade700)),
+                color: (r['difference'] as num) < 0 ? Colors.red : Colors.green.shade700)),
       );
 
   @override
   Widget build(BuildContext context) => RefreshIndicator(
         onRefresh: () async => setState(() => data = load()),
-        child: FutureBuilder<List<List<DataRowMap>>>(
+        child: FutureBuilder<List<List<Row>>>(
           future: data,
           builder: (context, snap) {
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
@@ -128,10 +128,10 @@ class InventoryScreen extends StatefulWidget {
 
 class _InventoryState extends State<InventoryScreen> {
   late final products = productsStream();
-  late final Stream<List<DataRowMap>>? stock =
+  late final Stream<List<Row>>? stock =
       widget.branch == null ? null : stockStream(widget.branch!);
 
-  Future<void> edit([DataRowMap? p, int qty = 0]) async {
+  Future<void> edit([Row? p, int qty = 0]) async {
     final name = TextEditingController(text: p?['name']);
     final price = TextEditingController(text: '${p?['price'] ?? 0}');
     final st = TextEditingController(text: '$qty');
@@ -200,17 +200,17 @@ class _InventoryState extends State<InventoryScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         floatingActionButton: FloatingActionButton(onPressed: () => edit(), child: const Icon(Icons.add)),
-        body: StreamBuilder<List<DataRowMap>>(
+        body: StreamBuilder<List<Row>>(
           stream: products,
-          builder: (context, ps) => StreamBuilder<List<DataRowMap>>(
+          builder: (context, ps) => StreamBuilder<List<Row>>(
             stream: stock,
             builder: (context, ss) {
-              final qty = {for (final s in ss.data ?? <DataRowMap>[]) s['product_id'] as String: s['qty'] as int};
+              final qty = {for (final s in ss.data ?? <Row>[]) s['product_id'] as String: s['qty'] as int};
               return ListView(children: [
                 if (widget.branch == null)
                   const ListTile(
                       subtitle: Text('Elige una sucursal arriba para ver y editar su stock.')),
-                for (final p in ps.data ?? <DataRowMap>[])
+                for (final p in ps.data ?? <Row>[])
                   ListTile(
                     title: Text(p['name'] + (p['active'] == true ? '' : '  (fuera del menú)')),
                     subtitle: Text('${p['category']} · ${money.format(p['price'])}'),
@@ -269,7 +269,7 @@ class _ExpensesState extends State<ExpensesScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         floatingActionButton: FloatingActionButton(onPressed: add, child: const Icon(Icons.add)),
-        body: StreamBuilder<List<DataRowMap>>(
+        body: StreamBuilder<List<Row>>(
           stream: expenses,
           builder: (context, snap) {
             final now = DateTime.now();
@@ -277,7 +277,7 @@ class _ExpensesState extends State<ExpensesScreen> {
               final d = DateTime.parse(e['created_at']).toLocal();
               return d.year == now.year && d.month == now.month && d.day == now.day;
             }).toList();
-            final total = today.fold<num>(0, (s, e) => s + ((e['amount'] as num?) ?? 0));
+            final total = today.fold<num>(0, (s, e) => s + e['amount']);
             return ListView(children: [
               ListTile(title: const Text('Gastos de hoy'),
                   trailing: Text(money.format(total), style: Theme.of(context).textTheme.titleLarge)),
@@ -299,9 +299,9 @@ class BranchesScreen extends StatefulWidget {
 
 class _BranchesState extends State<BranchesScreen> {
   late final branches = branchesStream();
-  late Future<List<DataRowMap>> staff = cashiers();
+  late Future<List<Row>> staff = cashiers();
 
-  Future<void> edit([DataRowMap? b]) async {
+  Future<void> edit([Row? b]) async {
     final name = TextEditingController(text: b?['name']);
     final phone = TextEditingController(text: b?['phone']);
     final ok = await showDialog<bool>(
@@ -327,10 +327,10 @@ class _BranchesState extends State<BranchesScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         floatingActionButton: FloatingActionButton(onPressed: () => edit(), child: const Icon(Icons.add)),
-        body: StreamBuilder<List<DataRowMap>>(
+        body: StreamBuilder<List<Row>>(
           stream: branches,
           builder: (context, bs) {
-            final list = bs.data ?? <DataRowMap>[];
+            final list = bs.data ?? <Row>[];
             return ListView(children: [
               const ListTile(title: Text('Sucursales')),
               for (final b in list)
@@ -338,10 +338,10 @@ class _BranchesState extends State<BranchesScreen> {
                     trailing: const Icon(Icons.edit), onTap: () => edit(b)),
               const Divider(),
               const ListTile(title: Text('Cajeros (asigna su sucursal)')),
-              FutureBuilder<List<DataRowMap>>(
+              FutureBuilder<List<Row>>(
                 future: staff,
                 builder: (context, s) => Column(children: [
-                  for (final c in s.data ?? <DataRowMap>[])
+                  for (final c in s.data ?? <Row>[])
                     ListTile(
                       title: Text(c['username'] ?? ''),
                       trailing: DropdownButton<String?>(
@@ -366,10 +366,10 @@ class _BranchesState extends State<BranchesScreen> {
 }
 
 // ---------- Receta (insumos por unidad vendida) ----------
-Future<void> editRecipe(BuildContext context, DataRowMap product) async {
-  final supplies = List<DataRowMap>.from(
+Future<void> editRecipe(BuildContext context, Row product) async {
+  final supplies = List<Row>.from(
       await db.from('products').select().eq('category', 'insumo').eq('active', true).order('name'));
-  final current = List<DataRowMap>.from(await db.from('recipes').select().eq('product_id', product['id']));
+  final current = List<Row>.from(await db.from('recipes').select().eq('product_id', product['id']));
   if (!context.mounted) return;
   if (supplies.isEmpty) {
     snack(context, 'Primero crea insumos (categoría Insumo), por ejemplo Pan o Carne.');

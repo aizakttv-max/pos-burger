@@ -7,7 +7,7 @@ import 'ticket.dart';
 import 'updater.dart';
 
 class CajaHome extends StatefulWidget {
-  final DataRowMap profile;
+  final Row profile;
   const CajaHome({super.key, required this.profile});
   @override
   State<CajaHome> createState() => _CajaHomeState();
@@ -129,9 +129,9 @@ class _SalesState extends State<SalesScreen> {
   final cart = <String, int>{};
   String payment = 'efectivo';
   bool busy = false;
-  (DataRowMap, List<DataRowMap>)? last; // última venta, para reimprimir
+  (Row, List<Row>)? last; // última venta, para reimprimir
 
-  void add(DataRowMap p, int available) {
+  void add(Row p, int available) {
     final q = cart[p['id']] ?? 0;
     if (q >= available) {
       snack(context, 'Ya no quedan ${p['name']} disponibles');
@@ -146,9 +146,9 @@ class _SalesState extends State<SalesScreen> {
     if (mounted && err != null) snack(context, err);
   }
 
-  Future<void> pay(Map<String, DataRowMap> byId) async {
+  Future<void> pay(Map<String, Row> byId) async {
     final items = [for (final e in cart.entries) {'product_id': e.key, 'qty': e.value}];
-    final lines = <DataRowMap>[
+    final lines = <Row>[
       for (final e in cart.entries)
         {'name': byId[e.key]!['name'], 'qty': e.value, 'unit_price': byId[e.key]!['price']}
     ];
@@ -174,29 +174,29 @@ class _SalesState extends State<SalesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<List<DataRowMap>>(
+  Widget build(BuildContext context) => StreamBuilder<List<Row>>(
         stream: products,
-        builder: (context, ps) => StreamBuilder<List<DataRowMap>>(
+        builder: (context, ps) => StreamBuilder<List<Row>>(
           stream: stock,
-          builder: (context, ss) => StreamBuilder<List<DataRowMap>>(
+          builder: (context, ss) => StreamBuilder<List<Row>>(
             stream: recipes,
             builder: (context, rs) {
-              final qty = {for (final s in ss.data ?? <DataRowMap>[]) s['product_id'] as String: s['qty'] as int};
+              final qty = {for (final s in ss.data ?? <Row>[]) s['product_id'] as String: s['qty'] as int};
               final all = (ps.data ?? []).where((p) => p['active'] == true && p['category'] != 'insumo').toList();
               final byId = {for (final p in all) p['id'] as String: p};
               const unlimited = 9999;
 
               /// Cuántos se pueden vender: stock propio y lo que alcanzan los insumos.
-              int avail(DataRowMap p) {
+              int avail(Row p) {
                 var n = p['track_stock'] == false ? unlimited : (qty[p['id']] ?? 0);
-                for (final r in (rs.data ?? <DataRowMap>[]).where((r) => r['product_id'] == p['id'])) {
+                for (final r in (rs.data ?? <Row>[]).where((r) => r['product_id'] == p['id'])) {
                   n = math.min(n, (qty[r['supply_id']] ?? 0) ~/ (r['qty'] as int));
                 }
                 return n;
               }
 
               final total = cart.entries
-                  .fold<num>(0, (s, e) => s + ((byId[e.key]?['price'] as num?) ?? 0) * e.value);
+                  .fold<num>(0, (s, e) => s + (byId[e.key]?['price'] ?? 0) * e.value);
 
               Widget column(String title, String cat) => Expanded(
                     child: Column(children: [
