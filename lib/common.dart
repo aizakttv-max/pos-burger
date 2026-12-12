@@ -26,7 +26,9 @@ Future<void> startApp(
           : FutureBuilder<DataRowMap>(
               future: myProfile(),
               builder: (_, s) {
-                if (s.hasError) return const Notice('No se pudo cargar tu perfil.');
+                if (s.hasError) {
+                  return Notice('No se pudo cargar tu perfil: ${s.error}');
+                }
                 if (!s.hasData) {
                   return const Scaffold(body: Center(child: CircularProgressIndicator()));
                 }
