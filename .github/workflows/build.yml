@@ -1,45 +1,66 @@
 name: Compilar apps
+
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with: { channel: stable }
+      - name: Instalar Flutter SDK en Windows
+        shell: pwsh
+        run: |
+          git clone https://github.com/flutter/flutter.git -b stable --depth 1 C:\flutter
+          "C:\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          C:\flutter\bin\flutter.bat --version
       - run: flutter create --platforms=windows,android .
       - run: flutter pub get
       - run: flutter build windows --release -t lib/main_caja.dart
       - shell: pwsh
         run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath pos-caja-windows.zip
       - uses: actions/upload-artifact@v7
-        with: { name: pos-caja-windows, path: pos-caja-windows.zip }
+        with:
+          name: pos-caja-windows
+          path: pos-caja-windows.zip
+
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: '17' }
-      - uses: subosito/flutter-action@v2
-        with: { channel: stable }
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Instalar Flutter SDK en Linux
+        run: |
+          git clone https://github.com/flutter/flutter.git -b stable --depth 1 $HOME/flutter
+          echo "$HOME/flutter/bin" >> $GITHUB_PATH
+          $HOME/flutter/bin/flutter --version
       - run: flutter create --platforms=windows,android .
       - run: sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
       - run: flutter build apk --release -t lib/main_admin.dart
       - run: cp build/app/outputs/flutter-apk/app-release.apk pos-admin.apk
       - uses: actions/upload-artifact@v7
-        with: { name: pos-admin, path: pos-admin.apk }
+        with:
+          name: pos-admin
+          path: pos-admin.apk
+
   release:
     needs: [windows, android]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
-        with: { path: out, merge-multiple: true }
+        with:
+          path: out
+          merge-multiple: true
       - uses: softprops/action-gh-release@v3
-        with: { files: 'out/*' }
+        with:
+          files: 'out/*'
