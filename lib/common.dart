@@ -3,8 +3,8 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data.dart';
 
-const supabaseUrl = 'https://TU-PROYECTO.supabase.co'; // <- cambiar
-const supabaseKey = 'TU-ANON-KEY'; // <- cambiar
+const supabaseUrl = 'https://wluhuofutoeryhgzdxyv.supabase.co';
+const supabaseKey = 'sb_publishable_rDw4WEcp_DFvd4V3A0S_1g_3aUUoKY_';
 
 final money = NumberFormat.currency(symbol: 'Bs ', decimalDigits: 2);
 void snack(BuildContext c, String m) =>
