@@ -44,6 +44,16 @@ double _resolveSaleTotal(DataRowMap sale, List<DataRowMap> lines) {
   return sum.toDouble();
 }
 
+String _formatPaymentLabel(DataRowMap sale) {
+  final raw = (sale['payment_method'] ?? sale['method'] ?? 'efectivo')
+      .toString()
+      .trim()
+      .toLowerCase();
+  if (raw.contains('qr')) return 'QR';
+  if (raw.isEmpty) return 'Efectivo';
+  return '${raw[0].toUpperCase()}${raw.substring(1)}';
+}
+
 class PrinterConfig {
   final String? port; // ej. COM5
   final bool mm58;
@@ -96,7 +106,8 @@ Future<List<int>> buildEscPos(
     styles: const PosStyles(align: PosAlign.center),
   );
 
-  final t = DateFormat('dd/MM/yyyy HH:mm').format(_parseSaleDate(sale['created_at']));
+  final t =
+      DateFormat('dd/MM/yyyy HH:mm').format(_parseSaleDate(sale['created_at']));
   b += g.text('Pedido #${sale['number'] ?? 0}   $t');
   b += g.text(clean('Cajero: ${sale['cashier'] ?? ''}'));
   b += g.hr();
@@ -195,7 +206,38 @@ Future<String?> printTest() async {
   return sendToPrinter(await buildEscPos(sale, lines, mm58: cfg.mm58), cfg);
 }
 
-/// Vista previa visual del ticket en pantalla antes o después de imprimir.
+class _DashedDivider extends StatelessWidget {
+  final Color color;
+  const _DashedDivider({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const dashWidth = 5.0;
+        const dashSpace = 4.0;
+        final count =
+            (constraints.maxWidth / (dashWidth + dashSpace)).floor().clamp(1, 200);
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: List.generate(
+              count,
+              (_) => SizedBox(
+                width: dashWidth,
+                height: 1.2,
+                child: ColoredBox(color: color),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Vista previa visual del ticket estilo recibo térmico en pantalla.
 class TicketPreviewDialog extends StatefulWidget {
   final DataRowMap sale;
   final List<DataRowMap> lines;
@@ -217,23 +259,32 @@ class TicketPreviewDialog extends StatefulWidget {
 class _TicketPreviewDialogState extends State<TicketPreviewDialog> {
   bool _printing = false;
   String? _statusMessage;
+  bool _isError = false;
 
   Future<void> _handlePrint() async {
     if (widget.onPrint == null || _printing) return;
     setState(() {
       _printing = true;
       _statusMessage = null;
+      _isError = false;
     });
     try {
       final err = await widget.onPrint!.call();
       if (!mounted) return;
       setState(() {
-        _statusMessage = err ?? 'Ticket enviado a impresión.';
+        if (err != null) {
+          _statusMessage = 'No se pudo imprimir: $err';
+          _isError = true;
+        } else {
+          _statusMessage = 'Ticket enviado a impresión.';
+          _isError = false;
+        }
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _statusMessage = 'Error al imprimir: $e';
+        _statusMessage = 'No se pudo imprimir: $e';
+        _isError = true;
       });
     } finally {
       if (mounted) {
@@ -244,143 +295,262 @@ class _TicketPreviewDialogState extends State<TicketPreviewDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final maxName = widget.mm58 ? 20 : 34;
-
-    final fechaStr =
-        DateFormat('dd/MM/yyyy HH:mm').format(_parseSaleDate(widget.sale['created_at']));
-    final branchName = clean((widget.sale['branch_name'] ?? '').toString());
-    final cashier = clean((widget.sale['cashier'] ?? '').toString());
-    final number = widget.sale['number'] ?? 0;
+    final dt = _parseSaleDate(widget.sale['created_at']);
+    final fechaStr = DateFormat('dd/MM/yyyy HH:mm').format(dt);
+    final branchName = (widget.sale['branch_name'] ?? '').toString().trim();
+    final number = widget.sale['number'] ?? 1;
     final total = _resolveSaleTotal(widget.sale, widget.lines);
-    final phone = clean((widget.sale['branch_phone'] ?? '').toString().trim());
+    final paymentText = _formatPaymentLabel(widget.sale);
+    final phone = (widget.sale['branch_phone'] ?? '').toString().trim();
 
-    return AlertDialog(
-      title: Text('Vista previa (${widget.mm58 ? "58 mm" : "80 mm"})'),
-      content: SizedBox(
-        width: widget.mm58 ? 290 : 360,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: colors.outlineVariant),
-          ),
-          child: SingleChildScrollView(
-            child: DefaultTextStyle(
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 12,
-                color: colors.onSurface,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Image.asset(
-                    'assets/logo.png',
-                    height: 54,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    clean(shopName),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontFamily: 'monospace',
-                      fontWeight: FontWeight.bold,
+    const paperBg = Color(0xFFFFFFFF);
+    const inkColor = Color(0xFF1A1A1A);
+    const mutedInk = Color(0xFF555555);
+    const dashColor = Color(0xFF888888);
+
+    return Dialog(
+      backgroundColor: const Color(0xFF231914),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: widget.mm58 ? 350 : 410,
+          maxHeight: 620,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 16,
                     ),
-                  ),
-                  if (branchName.isNotEmpty)
-                    Text(
-                      'Sucursal: $branchName',
-                      textAlign: TextAlign.center,
+                    decoration: BoxDecoration(
+                      color: paperBg,
+                      borderRadius: BorderRadius.circular(4),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Colors.black38,
+                          blurRadius: 8,
+                          offset: Offset(0, 3),
+                        ),
+                      ],
                     ),
-                  const SizedBox(height: 6),
-                  Text('Pedido #$number   $fechaStr'),
-                  if (cashier.isNotEmpty) Text('Cajero: $cashier'),
-                  const Divider(height: 14),
-                  for (final l in widget.lines) ...[
-                    Builder(
-                      builder: (_) {
-                        final qty = (l['qty'] as num?)?.toInt() ?? 0;
-                        final price = ((l['unit_price'] as num?) ?? 0).toDouble();
-                        var name = clean('$qty x ${l['name'] ?? ''}');
-                        if (name.length > maxName) {
-                          name = name.substring(0, maxName);
-                        }
-                        final sub = (qty * price).toStringAsFixed(2);
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(child: Text(name)),
-                                const SizedBox(width: 8),
-                                Text(sub),
-                              ],
-                            ),
-                            Text('   ${price.toStringAsFixed(2)} c/u'),
-                            const SizedBox(height: 4),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
-                  const Divider(height: 14),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      'TOTAL: Bs ${total.toStringAsFixed(2)}',
+                    child: DefaultTextStyle(
                       style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
+                        fontFamily: 'monospace',
+                        fontSize: 12.5,
+                        color: inkColor,
+                        height: 1.35,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Image.asset(
+                            'assets/logo.png',
+                            height: 46,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                          ),
+                          Text(
+                            shopName.toUpperCase(),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: inkColor,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                          if (branchName.isNotEmpty)
+                            Text(
+                              branchName,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 12,
+                                color: mutedInk,
+                              ),
+                            ),
+                          _DashedDivider(color: dashColor),
+                          Text('Pedido N° $number'),
+                          Text(fechaStr),
+                          _DashedDivider(color: dashColor),
+                          for (final l in widget.lines) ...[
+                            Builder(
+                              builder: (_) {
+                                final qty = (l['qty'] as num?)?.toInt() ?? 0;
+                                final price =
+                                    ((l['unit_price'] as num?) ?? 0).toDouble();
+                                final sub = (qty * price).toStringAsFixed(2);
+                                final itemName = (l['name'] ?? '').toString();
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 2),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '$qty x $itemName',
+                                          style: const TextStyle(
+                                            fontFamily: 'monospace',
+                                            fontSize: 12.5,
+                                            color: inkColor,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        sub,
+                                        style: const TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontSize: 12.5,
+                                          color: inkColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                          _DashedDivider(color: dashColor),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'TOTAL PAGADO',
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: inkColor,
+                                ),
+                              ),
+                              Text(
+                                'Bs ${total.toStringAsFixed(2)}',
+                                style: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: inkColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Pago: $paymentText',
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              color: mutedInk,
+                            ),
+                          ),
+                          _DashedDivider(color: dashColor),
+                          const Text(
+                            '¡Gracias por visitarnos!\nVuelva pronto',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              color: inkColor,
+                            ),
+                          ),
+                          if (phone.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Tel: $phone',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 11,
+                                color: mutedInk,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
-                  if (phone.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text('Tel: $phone', textAlign: TextAlign.center),
-                  ],
-                  const SizedBox(height: 4),
-                  Text(
-                    clean('Gracias por su compra!'),
+                ),
+              ),
+              if (_statusMessage != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: _isError
+                        ? const Color(0xFFE5534B)
+                        : const Color(0xFF2E7D32),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _statusMessage!,
                     textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  if (_statusMessage != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      _statusMessage!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: null,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: colors.primary,
+                ),
+              ],
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (widget.onPrint != null)
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFE86A24),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      onPressed: _printing ? null : _handlePrint,
+                      icon: const Icon(Icons.print, size: 18),
+                      label: Text(
+                        _printing ? 'Imprimiendo...' : 'Reimprimir',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
-                  ],
+                  if (widget.onPrint != null) const SizedBox(width: 10),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white70,
+                      side: const BorderSide(color: Colors.white24),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onPressed:
+                        _printing ? null : () => Navigator.of(context).pop(),
+                    child: const Text('Cerrar'),
+                  ),
                 ],
               ),
-            ),
+            ],
           ),
         ),
       ),
-      actions: [
-        if (widget.onPrint != null)
-          TextButton.icon(
-            onPressed: _printing ? null : _handlePrint,
-            icon: const Icon(Icons.print),
-            label: Text(_printing ? 'Imprimiendo...' : 'Imprimir'),
-          ),
-        FilledButton(
-          onPressed: _printing ? null : () => Navigator.pop(context),
-          child: const Text('Cerrar'),
-        ),
-      ],
     );
   }
 }
