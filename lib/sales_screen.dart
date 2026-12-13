@@ -256,6 +256,7 @@ class _CajaHomeState extends State<CajaHome> {
               child: SalesScreen(
                 key: _salesKey,
                 branchId: bid,
+                profile: widget.profile,
                 onSaleCompleted: _acumularVenta,
               ),
             ),
@@ -336,7 +337,8 @@ class _PrinterDialogState extends State<PrinterDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                  'Elige el puerto COM de la impresora (Windows lo crea al emparejarla).'),
+                'Elige el puerto COM de la impresora (Windows lo crea al emparejarla).',
+              ),
               DropdownButton<String>(
                 value: port,
                 isExpanded: true,
@@ -373,7 +375,9 @@ class _PrinterDialogState extends State<PrinterDialog> {
             onPressed: () async {
               await save();
               final r = await printTest();
-              setState(() => result = r ?? 'Prueba enviada. ¿Salió el ticket?');
+              if (mounted) {
+                setState(() => result = r ?? 'Prueba enviada. ¿Salió el ticket?');
+              }
             },
             child: const Text('Imprimir prueba'),
           ),
@@ -390,8 +394,16 @@ class _PrinterDialogState extends State<PrinterDialog> {
 
 class SalesScreen extends StatefulWidget {
   final String branchId;
+  final DataRowMap? profile;
   final void Function(String paymentMethod, num total)? onSaleCompleted;
-  const SalesScreen({super.key, required this.branchId, this.onSaleCompleted});
+
+  const SalesScreen({
+    super.key,
+    required this.branchId,
+    this.profile,
+    this.onSaleCompleted,
+  });
+
   @override
   State<SalesScreen> createState() => _SalesState();
 }
@@ -400,10 +412,11 @@ class _SalesState extends State<SalesScreen> {
   late final products = productsStream();
   late final stock = stockStream(widget.branchId);
   late final recipes = recipesStream();
+
   final cart = <String, int>{};
   String payment = 'efectivo';
   bool busy = false;
-  (DataRowMap, List<DataRowMap>)? last;
+  (DataRowMap, List<DataRowMap>)? last; // última venta, para vista previa / reimprimir
 
   void clearCart() {
     setState(cart.clear);
@@ -434,10 +447,23 @@ class _SalesState extends State<SalesScreen> {
     setState(() => cart.remove(productId));
   }
 
+  Future<void> _abrirVistaPrevia((DataRowMap, List<DataRowMap>) venta) async {
+    final cfg = await PrinterConfig.load();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => TicketPreviewDialog(
+        sale: venta.$1,
+        lines: venta.$2,
+        mm58: cfg.mm58,
+        onPrint: () => printTicket(venta.$1, venta.$2),
+      ),
+    );
+  }
+
   Future<void> reprint() async {
     if (last == null) return;
-    final err = await printTicket(last!.$1, last!.$2);
-    if (mounted && err != null) snack(context, err);
+    await _abrirVistaPrevia(last!);
   }
 
   Future<void> pay(Map<String, DataRowMap> byId) async {
@@ -449,7 +475,7 @@ class _SalesState extends State<SalesScreen> {
         {
           'name': byId[e.key]!['name'],
           'qty': e.value,
-          'unit_price': byId[e.key]!['price']
+          'unit_price': byId[e.key]!['price'],
         }
     ];
     final totalCalculado = cart.entries.fold<num>(
@@ -459,19 +485,30 @@ class _SalesState extends State<SalesScreen> {
 
     setState(() => busy = true);
     try {
-      final sale = await createSale(items, payment);
+      final rawSale = await createSale(items, payment);
+      final sale = <String, dynamic>{
+        'created_at': DateTime.now().toIso8601String(),
+        'cashier': widget.profile?['username'] ?? '',
+        'total': totalCalculado,
+        ...rawSale,
+      };
       final totalCobrado = ((sale['total'] ?? totalCalculado) as num);
-      last = (sale, lines);
+      final ventaRegistrada = (sale, lines);
+
+      last = ventaRegistrada;
       widget.onSaleCompleted?.call(payment, totalCobrado);
       setState(cart.clear);
 
       final err = await printTicket(sale, lines);
-      if (mounted && err != null) {
+      if (!mounted) return;
+
+      if (err != null) {
         snack(
           context,
-          'Venta registrada, pero no se imprimió: $err (usa Reimprimir)',
+          'Venta registrada, pero no se imprimió: $err',
         );
       }
+      await _abrirVistaPrevia(ventaRegistrada);
     } on PostgrestException catch (e) {
       final m = e.message;
       if (mounted) {
@@ -530,7 +567,8 @@ class _SalesState extends State<SalesScreen> {
 
               Widget productGrid(String title, IconData icon, List<String> cats) {
                 final itemsCat = all
-                    .where((p) => cats.contains((p['category'] ?? '').toString().toLowerCase()))
+                    .where((p) =>
+                        cats.contains((p['category'] ?? '').toString().toLowerCase()))
                     .toList();
 
                 return Expanded(
@@ -613,7 +651,8 @@ class _SalesState extends State<SalesScreen> {
                                               child: Text(
                                                 '$inCart',
                                                 style: const TextStyle(
-                                                    fontSize: 11),
+                                                  fontSize: 11,
+                                                ),
                                               ),
                                             ),
                                         ],
@@ -655,7 +694,11 @@ class _SalesState extends State<SalesScreen> {
                       ),
                       child: Row(
                         children: [
-                          productGrid('Platos', Icons.restaurant, ['comida', 'plato']),
+                          productGrid(
+                            'Platos',
+                            Icons.restaurant,
+                            ['comida', 'plato'],
+                          ),
                           const VerticalDivider(width: 1),
                           productGrid(
                             'Bebidas y refrescos',
@@ -689,8 +732,8 @@ class _SalesState extends State<SalesScreen> {
                                   ),
                                 ),
                                 IconButton(
-                                  tooltip: 'Reimprimir último ticket',
-                                  icon: const Icon(Icons.replay),
+                                  tooltip: 'Ver / reimprimir último ticket',
+                                  icon: const Icon(Icons.receipt_long),
                                   onPressed: last == null ? null : reprint,
                                 ),
                               ],
