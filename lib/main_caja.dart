@@ -989,7 +989,7 @@ class _CajaHomeState extends State<CajaHome> {
                         padding: const EdgeInsets.all(18),
                         child: Wrap(
                           alignment: WrapAlignment.spaceBetween,
-                          runAlignment: WrapCrossAlignment.center,
+                          runAlignment: WrapAlignment.center,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 24,
                           runSpacing: 12,
