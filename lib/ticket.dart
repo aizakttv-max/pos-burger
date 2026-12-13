@@ -21,6 +21,29 @@ String clean(String s) {
   return r;
 }
 
+DateTime _parseSaleDate(dynamic rawDate) {
+  final str = rawDate?.toString();
+  if (str != null && str.isNotEmpty) {
+    final parsed = DateTime.tryParse(str);
+    if (parsed != null) return parsed.toLocal();
+  }
+  return DateTime.now();
+}
+
+double _resolveSaleTotal(DataRowMap sale, List<DataRowMap> lines) {
+  final rawTotal = sale['total'];
+  if (rawTotal is num) return rawTotal.toDouble();
+  final parsedTotal = double.tryParse(rawTotal?.toString() ?? '');
+  if (parsedTotal != null) return parsedTotal;
+
+  final sum = lines.fold<num>(0, (acc, l) {
+    final qty = (l['qty'] as num?) ?? 0;
+    final price = (l['unit_price'] as num?) ?? 0;
+    return acc + (qty * price);
+  });
+  return sum.toDouble();
+}
+
 class PrinterConfig {
   final String? port; // ej. COM5
   final bool mm58;
@@ -28,7 +51,10 @@ class PrinterConfig {
 
   static Future<PrinterConfig> load() async {
     final p = await SharedPreferences.getInstance();
-    return PrinterConfig(p.getString('printer_port'), p.getBool('printer_58') ?? true);
+    return PrinterConfig(
+      p.getString('printer_port'),
+      p.getBool('printer_58') ?? true,
+    );
   }
 
   Future<void> save() async {
@@ -70,19 +96,14 @@ Future<List<int>> buildEscPos(
     styles: const PosStyles(align: PosAlign.center),
   );
 
-  final rawDate = sale['created_at']?.toString();
-  final dt = (rawDate != null && rawDate.isNotEmpty)
-      ? DateTime.tryParse(rawDate)?.toLocal() ?? DateTime.now()
-      : DateTime.now();
-  final t = DateFormat('dd/MM/yyyy HH:mm').format(dt);
-
+  final t = DateFormat('dd/MM/yyyy HH:mm').format(_parseSaleDate(sale['created_at']));
   b += g.text('Pedido #${sale['number'] ?? 0}   $t');
   b += g.text(clean('Cajero: ${sale['cashier'] ?? ''}'));
   b += g.hr();
 
   for (final l in lines) {
-    final qty = (l['qty'] ?? 0) as int;
-    final price = ((l['unit_price'] ?? 0) as num).toDouble();
+    final qty = (l['qty'] as num?)?.toInt() ?? 0;
+    final price = ((l['unit_price'] as num?) ?? 0).toDouble();
     var name = clean('$qty x ${l['name'] ?? ''}');
     if (name.length > maxName) name = name.substring(0, maxName);
 
@@ -98,15 +119,7 @@ Future<List<int>> buildEscPos(
   }
 
   b += g.hr();
-  final total = ((sale['total'] ??
-              lines.fold<num>(
-                0,
-                (acc, l) =>
-                    acc +
-                    ((l['qty'] ?? 0) as num) * ((l['unit_price'] ?? 0) as num),
-              )) as num)
-      .toDouble();
-
+  final total = _resolveSaleTotal(sale, lines);
   b += g.text(
     'TOTAL: Bs ${total.toStringAsFixed(2)}',
     styles: const PosStyles(
@@ -117,15 +130,16 @@ Future<List<int>> buildEscPos(
     ),
   );
 
-  if ((sale['branch_phone'] ?? '').toString().isNotEmpty) {
+  final phone = (sale['branch_phone'] ?? '').toString().trim();
+  if (phone.isNotEmpty) {
     b += g.text(
-      'Tel: ${sale['branch_phone']}',
+      clean('Tel: $phone'),
       styles: const PosStyles(align: PosAlign.center),
     );
   }
 
   b += g.text(
-    'Gracias por su compra!',
+    clean('Gracias por su compra!'),
     styles: const PosStyles(align: PosAlign.center),
   );
   b += g.feed(3);
@@ -136,7 +150,9 @@ Future<List<int>> buildEscPos(
 /// Envía bytes a la impresora (puerto COM de la impresora Bluetooth emparejada en Windows).
 /// Devuelve null si salió bien, o el motivo del error.
 Future<String?> sendToPrinter(List<int> bytes, PrinterConfig cfg) async {
-  if (cfg.port == null) return 'Falta elegir la impresora (botón Impresora).';
+  if (cfg.port == null || cfg.port!.trim().isEmpty) {
+    return 'Falta elegir la impresora (botón Impresora).';
+  }
   final port = SerialPort(cfg.port!);
   try {
     if (!port.openWrite()) {
@@ -180,11 +196,11 @@ Future<String?> printTest() async {
 }
 
 /// Vista previa visual del ticket en pantalla antes o después de imprimir.
-class TicketPreviewDialog extends StatelessWidget {
+class TicketPreviewDialog extends StatefulWidget {
   final DataRowMap sale;
   final List<DataRowMap> lines;
   final bool mm58;
-  final VoidCallback? onPrint;
+  final Future<String?> Function()? onPrint;
 
   const TicketPreviewDialog({
     super.key,
@@ -195,34 +211,55 @@ class TicketPreviewDialog extends StatelessWidget {
   });
 
   @override
+  State<TicketPreviewDialog> createState() => _TicketPreviewDialogState();
+}
+
+class _TicketPreviewDialogState extends State<TicketPreviewDialog> {
+  bool _printing = false;
+  String? _statusMessage;
+
+  Future<void> _handlePrint() async {
+    if (widget.onPrint == null || _printing) return;
+    setState(() {
+      _printing = true;
+      _statusMessage = null;
+    });
+    try {
+      final err = await widget.onPrint!.call();
+      if (!mounted) return;
+      setState(() {
+        _statusMessage = err ?? 'Ticket enviado a impresión.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusMessage = 'Error al imprimir: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _printing = false);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final maxName = mm58 ? 20 : 34;
+    final maxName = widget.mm58 ? 20 : 34;
 
-    final rawDate = sale['created_at']?.toString();
-    final dt = (rawDate != null && rawDate.isNotEmpty)
-        ? DateTime.tryParse(rawDate)?.toLocal() ?? DateTime.now()
-        : DateTime.now();
-    final fechaStr = DateFormat('dd/MM/yyyy HH:mm').format(dt);
-
-    final branchName = clean((sale['branch_name'] ?? '').toString());
-    final cashier = clean((sale['cashier'] ?? '').toString());
-    final number = sale['number'] ?? 0;
-    final total = ((sale['total'] ??
-                lines.fold<num>(
-                  0,
-                  (acc, l) =>
-                      acc +
-                      ((l['qty'] ?? 0) as num) * ((l['unit_price'] ?? 0) as num),
-                )) as num)
-        .toDouble();
-    final phone = (sale['branch_phone'] ?? '').toString();
+    final fechaStr =
+        DateFormat('dd/MM/yyyy HH:mm').format(_parseSaleDate(widget.sale['created_at']));
+    final branchName = clean((widget.sale['branch_name'] ?? '').toString());
+    final cashier = clean((widget.sale['cashier'] ?? '').toString());
+    final number = widget.sale['number'] ?? 0;
+    final total = _resolveSaleTotal(widget.sale, widget.lines);
+    final phone = clean((widget.sale['branch_phone'] ?? '').toString().trim());
 
     return AlertDialog(
-      title: Text('Vista previa (${mm58 ? "58 mm" : "80 mm"})'),
+      title: Text('Vista previa (${widget.mm58 ? "58 mm" : "80 mm"})'),
       content: SizedBox(
-        width: mm58 ? 290 : 360,
+        width: widget.mm58 ? 290 : 360,
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -265,11 +302,11 @@ class TicketPreviewDialog extends StatelessWidget {
                   Text('Pedido #$number   $fechaStr'),
                   if (cashier.isNotEmpty) Text('Cajero: $cashier'),
                   const Divider(height: 14),
-                  for (final l in lines) ...[
+                  for (final l in widget.lines) ...[
                     Builder(
                       builder: (_) {
-                        final qty = (l['qty'] ?? 0) as int;
-                        final price = ((l['unit_price'] ?? 0) as num).toDouble();
+                        final qty = (l['qty'] as num?)?.toInt() ?? 0;
+                        final price = ((l['unit_price'] as num?) ?? 0).toDouble();
                         var name = clean('$qty x ${l['name'] ?? ''}');
                         if (name.length > maxName) {
                           name = name.substring(0, maxName);
@@ -297,7 +334,7 @@ class TicketPreviewDialog extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerRight,
                     child: Text(
-                      'TOTAL: ${money.format(total)}',
+                      'TOTAL: Bs ${total.toStringAsFixed(2)}',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 15,
@@ -309,10 +346,23 @@ class TicketPreviewDialog extends StatelessWidget {
                     Text('Tel: $phone', textAlign: TextAlign.center),
                   ],
                   const SizedBox(height: 4),
-                  const Text(
-                    'Gracias por su compra!',
+                  Text(
+                    clean('Gracias por su compra!'),
                     textAlign: TextAlign.center,
                   ),
+                  if (_statusMessage != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _statusMessage!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: null,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colors.primary,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -320,14 +370,14 @@ class TicketPreviewDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        if (onPrint != null)
+        if (widget.onPrint != null)
           TextButton.icon(
-            onPressed: onPrint,
+            onPressed: _printing ? null : _handlePrint,
             icon: const Icon(Icons.print),
-            label: const Text('Imprimir'),
+            label: Text(_printing ? 'Imprimiendo...' : 'Imprimir'),
           ),
         FilledButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _printing ? null : () => Navigator.pop(context),
           child: const Text('Cerrar'),
         ),
       ],
