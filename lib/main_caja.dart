@@ -5,14 +5,23 @@ import 'package:window_manager/legacy.dart'; // API clásica, compatible con win
 import 'common.dart';
 import 'sales_screen.dart';
 
-/// true = la app abre en pantalla completa (modo caja).
-const kioskFullscreen = true;
+/// false = la app abre en ventana normal y permite minimizar.
+const kioskFullscreen = false;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (Platform.isWindows && kioskFullscreen) {
+  if (Platform.isWindows) {
     await windowManager.ensureInitialized();
-    windowManager.waitUntilReadyToShow(const WindowOptions(fullScreen: true, title: 'POS'), () async {
+    const options = WindowOptions(
+      size: Size(1280, 820),
+      minimumSize: Size(900, 620),
+      center: true,
+      fullScreen: kioskFullscreen,
+      title: 'POS - Caja',
+    );
+    windowManager.waitUntilReadyToShow(options, () async {
+      await windowManager.setFullScreen(kioskFullscreen);
+      await windowManager.setMinimizable(true);
       await windowManager.show();
       await windowManager.focus();
     });
