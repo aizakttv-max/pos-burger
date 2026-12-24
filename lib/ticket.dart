@@ -1,13 +1,12 @@
-import 'dart:typed_data';
 import 'package:esc_pos_utils_plus/esc_pos_utils_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:flutter_libserialport/flutter_libserialport.dart';
 import 'package:image/image.dart' as img;
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'common.dart';
 import 'data.dart';
+import 'usb_printer.dart';
 
 const shopName = 'WilBurger'; // <- cambiar (sin tildes se imprime mejor)
 
@@ -55,26 +54,24 @@ String _formatPaymentLabel(DataRowMap sale) {
 }
 
 class PrinterConfig {
-  final String? port; // ej. COM5
+  final String? printer; // nombre de la impresora en Windows
   final bool mm58;
-  const PrinterConfig(this.port, this.mm58);
+  const PrinterConfig(this.printer, this.mm58);
 
   static Future<PrinterConfig> load() async {
     final p = await SharedPreferences.getInstance();
     return PrinterConfig(
-      p.getString('printer_port'),
+      p.getString('printer_name'),
       p.getBool('printer_58') ?? true,
     );
   }
 
   Future<void> save() async {
     final p = await SharedPreferences.getInstance();
-    if (port != null) await p.setString('printer_port', port!);
+    if (printer != null) await p.setString('printer_name', printer!);
     await p.setBool('printer_58', mm58);
   }
 }
-
-List<String> availablePorts() => SerialPort.availablePorts;
 
 Future<List<int>> buildEscPos(
   DataRowMap sale,
@@ -158,29 +155,16 @@ Future<List<int>> buildEscPos(
   return b;
 }
 
-/// Envía bytes a la impresora (puerto COM de la impresora Bluetooth emparejada en Windows).
+/// Envía bytes a la impresora USB instalada en Windows.
 /// Devuelve null si salió bien, o el motivo del error.
 Future<String?> sendToPrinter(List<int> bytes, PrinterConfig cfg) async {
-  if (cfg.port == null || cfg.port!.trim().isEmpty) {
+  if (cfg.printer == null || cfg.printer!.trim().isEmpty) {
     return 'Falta elegir la impresora (botón Impresora).';
   }
-  final port = SerialPort(cfg.port!);
   try {
-    if (!port.openWrite()) {
-      return 'No se pudo abrir ${cfg.port}. ¿Está encendida y emparejada?';
-    }
-    final data = Uint8List.fromList(bytes);
-    for (var i = 0; i < data.length; i += 512) {
-      final end = i + 512 > data.length ? data.length : i + 512;
-      port.write(data.sublist(i, end), timeout: 3000);
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-    }
-    return null;
+    return printRaw(cfg.printer!, bytes);
   } catch (e) {
     return 'Error de impresión: $e';
-  } finally {
-    if (port.isOpen) port.close();
-    port.dispose();
   }
 }
 

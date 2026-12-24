@@ -8,6 +8,7 @@ import 'package:window_manager/legacy.dart'; // API clásica, compatible con win
 import 'common.dart';
 import 'data.dart';
 import 'ticket.dart';
+import 'usb_printer.dart';
 import 'updater.dart';
 
 /// false = la app abre en ventana normal y permite minimizar.
@@ -1036,8 +1037,8 @@ class _PrinterSettingsDialog extends StatefulWidget {
 }
 
 class _PrinterSettingsDialogState extends State<_PrinterSettingsDialog> {
-  List<String> ports = availablePorts();
-  String? port;
+  List<String> printers = installedPrinters();
+  String? printer;
   bool mm58 = true;
   String? result;
 
@@ -1047,40 +1048,42 @@ class _PrinterSettingsDialogState extends State<_PrinterSettingsDialog> {
     PrinterConfig.load().then((c) {
       if (!mounted) return;
       setState(() {
-        port = ports.contains(c.port) ? c.port : null;
+        printer = printers.contains(c.printer) ? c.printer : null;
         mm58 = c.mm58;
       });
     });
   }
 
-  Future<void> _save() => PrinterConfig(port, mm58).save();
+  Future<void> _save() => PrinterConfig(printer, mm58).save();
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Impresora Bluetooth'),
+        title: const Text('Impresora USB'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Elige el puerto COM de la impresora (Windows lo crea al emparejarla).',
+                'Elige la impresora USB instalada en Windows.',
               ),
               DropdownButton<String>(
-                value: port,
+                value: printer,
                 isExpanded: true,
                 hint: Text(
-                    ports.isEmpty ? 'No hay puertos COM' : 'Elige un puerto'),
+                    printers.isEmpty
+                        ? 'No hay impresoras instaladas'
+                        : 'Elige una impresora'),
                 items: [
-                  for (final p in ports)
+                  for (final p in printers)
                     DropdownMenuItem(value: p, child: Text(p)),
                 ],
-                onChanged: (v) => setState(() => port = v),
+                onChanged: (v) => setState(() => printer = v),
               ),
               TextButton.icon(
                 icon: const Icon(Icons.refresh),
                 label: const Text('Buscar de nuevo'),
-                onPressed: () => setState(() => ports = availablePorts()),
+                onPressed: () => setState(() => printers = installedPrinters()),
               ),
               SegmentedButton<bool>(
                 segments: const [

@@ -4,7 +4,7 @@ Un solo proyecto que genera **dos apps** conectadas a la misma base de datos en 
 
 | App | Se instala en | La usa | Qué hace |
 |---|---|---|---|
-| **Caja** | PC con Windows de cada local | Cajera | Vender, cobrar, imprimir ticket (con logo) por Bluetooth. Nada más. |
+| **Caja** | PC con Windows de cada local | Cajera | Vender, cobrar, imprimir ticket (con logo) por USB. Nada más. |
 | **Admin** | Tu celular Android | Tú | Resumen (ganancia − gastos por día y mes, por sucursal o todas), inventario, precios, recetas de insumos, gastos, sucursales y cajeros. |
 
 Cada app rechaza a quien no corresponde. La seguridad está en la base de datos, no solo en la pantalla.
@@ -84,15 +84,15 @@ de esa ejecución, sin crear un release.)
    Si Windows muestra "Windows protegió tu PC": **Más información → Ejecutar de todas formas**
    (pasa porque la app no está firmada).
 2. Crea un acceso directo de `pos_burger.exe` en el escritorio.
-3. **Emparejar la impresora Bluetooth:** enciende la impresora → Configuración de Windows → Bluetooth y
-   dispositivos → Agregar dispositivo → Bluetooth → elige la impresora (clave habitual `0000` o `1234`).
-4. **Encontrar su puerto COM:** Configuración → Bluetooth y dispositivos → Dispositivos → *Más opciones de
-   dispositivos y Bluetooth* → pestaña **Puertos COM**. Anota el puerto "Saliente" de tu impresora (ej. `COM5`).
+3. **Conectar la impresora por USB:** conéctala a la PC, enciéndela e instala el driver del fabricante.
+4. **Comprobar que Windows la reconoce:** Configuración → Bluetooth y dispositivos → Impresoras y
+   escáneres. Debe aparecer en la lista (ej. `POS-58`). Si no hay driver, agrégala manualmente en el
+   puerto `USB001` con el controlador **Generic / Text Only**.
 5. Abre la app, entra con el usuario del cajero y pulsa el ícono de impresora ⚙ (arriba a la derecha):
-   elige el puerto COM, el papel (58 u 80 mm) y **Imprimir prueba**. Solo se configura una vez por PC.
-6. Si no sale nada: revisa que la impresora esté encendida y emparejada, prueba el otro puerto COM de la
-   lista, y que el papel elegido sea el correcto. Si el ticket de una venta falla pero la venta se guardó,
-   el botón ↺ **Reimprimir** (junto a Cobrar) lo vuelve a imprimir.
+   elige la impresora, el papel (58 u 80 mm) y **Imprimir prueba**. Solo se configura una vez por PC.
+6. Si no sale nada: revisa el cable, que esté encendida, que la cola de impresión no tenga trabajos
+   trabados y que hayas elegido la impresora correcta. Si el ticket de una venta falla pero la venta se
+   guardó, el botón ↺ **Reimprimir** (junto a Cobrar) lo vuelve a imprimir.
 
 ## PASO 6 · Celular (administrador)
 
@@ -179,7 +179,7 @@ Para Android agrega antes de `<application` en `android/app/src/main/AndroidMani
 
 ## Límites conocidos
 
-- Sin probar con impresora real: el puerto COM y el ancho de papel pueden requerir ajustes.
+- Sin probar con impresora real: el driver USB y el ancho de papel pueden requerir ajustes.
 - Las tildes se imprimen sin acento (muchas térmicas no las soportan).
 - Si la PC pierde internet, no se puede vender (todo se valida en la nube). Modo sin conexión: no incluido.
 - La actualización avisa y descarga, pero la instalación del Windows es manual (descomprimir).
@@ -187,7 +187,7 @@ Para Android agrega antes de `<application` en `android/app/src/main/AndroidMani
 ## Versiones usadas (actualizadas en diciembre 2026)
 
 Flutter 3.50 / Dart 3.14 (la compilación automática usa siempre el Flutter estable más reciente).
-Paquetes: supabase_flutter 2.18.3, intl 0.20.2, shared_preferences 2.5.5, flutter_libserialport 0.7.0,
+Paquetes: supabase_flutter 2.18.3, intl 0.20.2, shared_preferences 2.5.5, ffi 2.x,
 esc_pos_utils_plus 2.0.4, image 4.5.4, window_manager 0.7.1 (con su API clásica), url_launcher 6.3.2.
 GitHub Actions: checkout v7, upload-artifact v7, download-artifact v8, setup-java v5, action-gh-release v3.
 Los números con `^` aceptan versiones más nuevas compatibles, así que la compilación puede usar otras más recientes.

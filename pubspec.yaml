@@ -10,7 +10,7 @@ dependencies:
   supabase_flutter: ^2.18.3
   intl: ^0.20.2
   shared_preferences: ^2.5.5
-  flutter_libserialport: ^0.6.0
+  ffi: ^2.1.0
   esc_pos_utils_plus: ^2.0.4
   image: ^4.5.4
   window_manager: ^0.7.1
