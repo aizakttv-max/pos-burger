@@ -56,13 +56,18 @@ String _formatPaymentLabel(DataRowMap sale) {
 class PrinterConfig {
   final String? printer; // nombre de la impresora en Windows
   final bool mm58;
-  const PrinterConfig(this.printer, this.mm58);
+  final int feed; // líneas en blanco antes del corte
+  final bool logoCompat; // logo con ESC * en vez de GS v 0
+  const PrinterConfig(this.printer, this.mm58,
+      {this.feed = 2, this.logoCompat = false});
 
   static Future<PrinterConfig> load() async {
     final p = await SharedPreferences.getInstance();
     return PrinterConfig(
       p.getString('printer_name'),
       p.getBool('printer_58') ?? true,
+      feed: p.getInt('printer_feed') ?? 2,
+      logoCompat: p.getBool('printer_logo_compat') ?? false,
     );
   }
 
@@ -70,6 +75,8 @@ class PrinterConfig {
     final p = await SharedPreferences.getInstance();
     if (printer != null) await p.setString('printer_name', printer!);
     await p.setBool('printer_58', mm58);
+    await p.setInt('printer_feed', feed);
+    await p.setBool('printer_logo_compat', logoCompat);
   }
 }
 
@@ -103,9 +110,56 @@ List<int> _logoBytes(img.Image source, int width) {
   return out;
 }
 
+/// Logo con ESC * (franjas de 24 puntos), para impresoras sin GS v 0.
+List<int> _logoCompatBytes(img.Image source, int width) {
+  final logo = img.copyResize(
+    source.convert(format: img.Format.uint8, numChannels: 4),
+    width: width,
+  );
+  final out = <int>[0x1B, 0x61, 1, 0x1B, 0x33, 24]; // centrar, sin huecos
+  for (var top = 0; top < logo.height; top += 24) {
+    out.addAll([0x1B, 0x2A, 33, logo.width & 0xFF, logo.width >> 8]);
+    for (var x = 0; x < logo.width; x++) {
+      for (var k = 0; k < 3; k++) {
+        var byte = 0;
+        for (var bit = 0; bit < 8; bit++) {
+          final y = top + k * 8 + bit;
+          if (y >= logo.height) break;
+          final p = logo.getPixel(x, y);
+          final lum = 0.299 * p.r + 0.587 * p.g + 0.114 * p.b;
+          if (p.a > 127 && lum < 128) byte |= 0x80 >> bit;
+        }
+        out.add(byte);
+      }
+    }
+    out.add(0x0A);
+  }
+  out.addAll([0x1B, 0x32, 0x1B, 0x61, 0]); // interlineado normal, izquierda
+  return out;
+}
+
+/// Parte un texto en líneas de [max] caracteres sin cortar palabras.
+List<String> _wrap(String text, int max) {
+  final out = <String>[];
+  var line = '';
+  for (var word in text.split(' ')) {
+    if (line.isNotEmpty && line.length + 1 + word.length > max) {
+      out.add(line);
+      line = '';
+    }
+    while (word.length > max) {
+      out.add(word.substring(0, max));
+      word = word.substring(max);
+    }
+    line = line.isEmpty ? word : '$line $word';
+  }
+  if (line.isNotEmpty) out.add(line);
+  return out;
+}
+
 /// Avanza lo mínimo y corta (GS V 66 0: llega a la cuchilla y corta).
-List<int> _finTicket(Generator g) =>
-    [...g.feed(2), ...g.rawBytes([0x1D, 0x56, 0x42, 0x00])];
+List<int> _finTicket(Generator g, int feed) =>
+    [...g.feed(feed), ...g.rawBytes([0x1D, 0x56, 0x42, 0x00])];
 
 /// Comanda de cocina: pedido y cantidades, sin precios ni logo.
 Future<List<int>> buildKitchen(
@@ -131,9 +185,11 @@ Future<List<int>> buildKitchen(
   b += g.hr();
   for (final l in lines) {
     final qty = (l['qty'] as num?)?.toInt() ?? 0;
-    b += g.text(clean('$qty x ${l['name'] ?? ''}'), styles: big);
+    for (final t in _wrap(clean('$qty x ${l['name'] ?? ''}'), mm58 ? 16 : 24)) {
+      b += g.text(t, styles: big);
+    }
   }
-  b += _finTicket(g);
+  b += _finTicket(g, (await PrinterConfig.load()).feed);
   return b;
 }
 
@@ -146,20 +202,31 @@ Future<List<int>> buildEscPos(
     mm58 ? PaperSize.mm58 : PaperSize.mm80,
     await CapabilityProfile.load(),
   );
-  final maxName = mm58 ? 20 : 34;
   var b = <int>[];
   b += g.reset();
+  final cfg = await PrinterConfig.load();
 
   try {
     final data = await rootBundle.load('assets/logo.png');
     final logo = img.decodeImage(data.buffer.asUint8List());
     if (logo == null) throw const FormatException('logo.png no es válido');
-    b += _logoBytes(logo, mm58 ? 240 : 320);
+    b += cfg.logoCompat
+        ? _logoCompatBytes(logo, mm58 ? 240 : 320)
+        : _logoBytes(logo, mm58 ? 240 : 320);
   } catch (e) {
     // se imprime igual, con el motivo a la vista
     b += g.text(clean('[Logo no impreso: $e]'));
   }
 
+  b += g.text(
+    clean(shopName),
+    styles: const PosStyles(
+      align: PosAlign.center,
+      bold: true,
+      height: PosTextSize.size2,
+      width: PosTextSize.size2,
+    ),
+  );
   b += g.text(
     clean('Sucursal: ${sale['branch_name'] ?? ''}'),
     styles: const PosStyles(align: PosAlign.center),
@@ -174,18 +241,22 @@ Future<List<int>> buildEscPos(
   for (final l in lines) {
     final qty = (l['qty'] as num?)?.toInt() ?? 0;
     final price = ((l['unit_price'] as num?) ?? 0).toDouble();
-    var name = clean('$qty x ${l['name'] ?? ''}');
-    if (name.length > maxName) name = name.substring(0, maxName);
 
+    // nombre completo, en las líneas que haga falta
+    for (final t in _wrap(clean('$qty x ${l['name'] ?? ''}'), mm58 ? 32 : 48)) {
+      b += g.text(t);
+    }
     b += g.row([
-      PosColumn(text: name, width: 8),
+      PosColumn(
+        text: qty > 1 ? '   ${price.toStringAsFixed(2)} c/u' : ' ',
+        width: 7,
+      ),
       PosColumn(
         text: (qty * price).toStringAsFixed(2),
-        width: 4,
+        width: 5,
         styles: const PosStyles(align: PosAlign.right),
       ),
     ]);
-    if (qty > 1) b += g.text('   ${price.toStringAsFixed(2)} c/u');
   }
 
   b += g.hr();
@@ -212,7 +283,7 @@ Future<List<int>> buildEscPos(
     clean('Gracias por su compra!'),
     styles: const PosStyles(align: PosAlign.center),
   );
-  b += _finTicket(g);
+  b += _finTicket(g, cfg.feed);
   return b;
 }
 
@@ -422,6 +493,16 @@ class _TicketPreviewDialogState extends State<TicketPreviewDialog> {
                             height: 46,
                             fit: BoxFit.contain,
                             errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                          ),
+                          Text(
+                            shopName,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: inkColor,
+                            ),
                           ),
                           if (branchName.isNotEmpty)
                             Text(

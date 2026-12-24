@@ -1046,6 +1046,8 @@ class _PrinterSettingsDialogState extends State<_PrinterSettingsDialog> {
   List<String> printers = installedPrinters();
   String? printer;
   bool mm58 = true;
+  int feed = 2;
+  bool logoCompat = false;
   String? result;
 
   @override
@@ -1056,11 +1058,14 @@ class _PrinterSettingsDialogState extends State<_PrinterSettingsDialog> {
       setState(() {
         printer = printers.contains(c.printer) ? c.printer : null;
         mm58 = c.mm58;
+        feed = c.feed;
+        logoCompat = c.logoCompat;
       });
     });
   }
 
-  Future<void> _save() => PrinterConfig(printer, mm58).save();
+  Future<void> _save() => PrinterConfig(printer, mm58, feed: feed, logoCompat: logoCompat)
+          .save();
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -1098,6 +1103,22 @@ class _PrinterSettingsDialogState extends State<_PrinterSettingsDialog> {
                 ],
                 selected: {mm58},
                 onSelectionChanged: (s) => setState(() => mm58 = s.first),
+              ),
+              const SizedBox(height: 12),
+              const Text('Papel en blanco al final (líneas)'),
+              DropdownButton<int>(
+                value: feed,
+                items: [
+                  for (var n = 0; n <= 6; n++)
+                    DropdownMenuItem(value: n, child: Text('$n')),
+                ],
+                onChanged: (v) => setState(() => feed = v!),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Modo compatible para el logo'),
+                value: logoCompat,
+                onChanged: (v) => setState(() => logoCompat = v),
               ),
               if (result != null)
                 Padding(
